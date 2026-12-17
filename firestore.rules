@@ -1,0 +1,206 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny all unmatched paths by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // --- GLOBAL HELPERS ---
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    // --- VALIDATION BLUEPRINTS ---
+    function isValidUserProfile(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+             data.xp is int && data.xp >= 0 && data.xp <= 10000000 &&
+             data.hearts is int && data.hearts >= 0 && data.hearts <= 5 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 36500 &&
+             data.lastActiveDate is string && data.lastActiveDate.size() <= 20 &&
+             data.scriptMode in ['ROMAN', 'BENGALI'] &&
+             data.baseLanguage in ['EN', 'BN', 'HI'] &&
+             data.completedLessonIds is list && data.completedLessonIds.size() <= 200 &&
+             (data.completedLessonIds.size() == 0 || data.completedLessonIds[0] is string) &&
+             data.unlockedLessonIds is list && data.unlockedLessonIds.size() <= 200 &&
+             (data.unlockedLessonIds.size() == 0 || data.unlockedLessonIds[0] is string) &&
+             data.wrongExerciseIds is list && data.wrongExerciseIds.size() <= 200 &&
+             (data.wrongExerciseIds.size() == 0 || data.wrongExerciseIds[0] is string);
+    }
+
+    function isValidCustomUnit(data) {
+      return data.userId is string && data.userId == request.auth.uid && data.userId.size() <= 128 &&
+             data.unitId is string && data.unitId.size() >= 1 && data.unitId.size() <= 80 &&
+             data.unitTitle is string && data.unitTitle.size() >= 1 && data.unitTitle.size() <= 140 &&
+             data.lessonId is string && data.lessonId.size() >= 1 && data.lessonId.size() <= 80 &&
+             data.exercises is list && data.exercises.size() >= 1 && data.exercises.size() <= 50 &&
+             data.exercises[0] is map;
+    }
+
+    function isValidContribution(data) {
+      return data.authorUid is string && data.authorUid.size() >= 1 && data.authorUid.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.visibility == 'PUBLIC' &&
+             data.kokborokRoman is string && data.kokborokRoman.size() >= 1 && data.kokborokRoman.size() <= 200 &&
+             data.kokborokBengali is string && data.kokborokBengali.size() <= 200 &&
+             data.translationEn is string && data.translationEn.size() >= 1 && data.translationEn.size() <= 240 &&
+             data.translationBn is string && data.translationBn.size() <= 240 &&
+             data.translationHi is string && data.translationHi.size() <= 240 &&
+             data.dialect in ['Standard', 'Debbarma', 'Jamatia', 'Reang/Bru', 'Tripuri', 'Noatia'] &&
+             data.toneNote is string && data.toneNote.size() <= 300 &&
+             data.culturalNote is string && data.culturalNote.size() <= 400 &&
+             data.needsNativeReview is bool &&
+             data.flagCount is int && data.flagCount >= 0 && data.flagCount <= 10000 &&
+             data.flaggedReason is string && data.flaggedReason.size() <= 300;
+    }
+
+    // --- COLLECTION 1: PRIVATE USER PROFILES ---
+    match /users/{userId} {
+      allow get: if isSignedIn() && isValidId(userId) && isOwner(userId);
+      allow list: if false;
+
+      allow create: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'xp', 'hearts', 'streakDays', 'lastActiveDate',
+                         'scriptMode', 'baseLanguage', 'completedLessonIds', 'unlockedLessonIds',
+                         'wrongExerciseIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'displayName', 'xp', 'hearts', 'streakDays', 'lastActiveDate',
+                         'scriptMode', 'baseLanguage', 'completedLessonIds', 'unlockedLessonIds',
+                         'wrongExerciseIds', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidUserProfile(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(userId) &&
+                       isOwner(userId) &&
+                       isValidUserProfile(incoming()) &&
+                       incoming().userId == existing().userId &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       incoming().diff(existing()).affectedKeys().hasOnly([
+                         'displayName', 'xp', 'hearts', 'streakDays', 'lastActiveDate',
+                         'scriptMode', 'baseLanguage', 'completedLessonIds', 'unlockedLessonIds',
+                         'wrongExerciseIds', 'updatedAt'
+                       ]);
+
+      allow delete: if isSignedIn() && isValidId(userId) && isOwner(userId);
+
+      // --- COLLECTION 2: USER BULK-IMPORTED UNITS ---
+      match /customUnits/{unitId} {
+        allow get: if isSignedIn() && isValidId(userId) && isValidId(unitId) && isOwner(userId);
+        allow list: if isSignedIn() && isOwner(userId);
+
+        allow create: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(unitId) &&
+                         isOwner(userId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'unitId', 'unitTitle', 'lessonId', 'exercises', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'unitId', 'unitTitle', 'lessonId', 'exercises', 'createdAt', 'updatedAt'
+                         ]) &&
+                         incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         isValidCustomUnit(incoming());
+
+        allow update: if isSignedIn() &&
+                         isValidId(userId) &&
+                         isValidId(unitId) &&
+                         isOwner(userId) &&
+                         isValidCustomUnit(incoming()) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'unitId', 'unitTitle', 'lessonId', 'exercises', 'updatedAt'
+                         ]);
+
+        allow delete: if isSignedIn() && isValidId(userId) && isValidId(unitId) && isOwner(userId);
+      }
+    }
+
+    // --- COLLECTION 3: COMMUNITY PHRASE CONTRIBUTIONS ---
+    match /contributions/{contributionId} {
+      allow get: if isSignedIn() && isValidId(contributionId) &&
+                    (existing().visibility == 'PUBLIC' || existing().authorUid == request.auth.uid);
+
+      // Client MUST query with .whereEqualTo("visibility", "PUBLIC")
+      allow list: if isSignedIn() && resource.data.visibility == 'PUBLIC';
+
+      allow create: if isSignedIn() &&
+                       isValidId(contributionId) &&
+                       incoming().authorUid == request.auth.uid &&
+                       incoming().flagCount == 0 &&
+                       incoming().keys().hasAll([
+                         'authorUid', 'authorName', 'visibility', 'kokborokRoman', 'kokborokBengali',
+                         'translationEn', 'translationBn', 'translationHi', 'dialect',
+                         'toneNote', 'culturalNote', 'needsNativeReview', 'flagCount',
+                         'flaggedReason', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'authorUid', 'authorName', 'visibility', 'kokborokRoman', 'kokborokBengali',
+                         'translationEn', 'translationBn', 'translationHi', 'dialect',
+                         'toneNote', 'culturalNote', 'needsNativeReview', 'flagCount',
+                         'flaggedReason', 'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().createdAt is timestamp && incoming().createdAt <= request.time &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time &&
+                       isValidContribution(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(contributionId) &&
+                       isValidContribution(incoming()) &&
+                       incoming().authorUid == existing().authorUid &&
+                       incoming().visibility == existing().visibility &&
+                       incoming().createdAt == existing().createdAt &&
+                       incoming().updatedAt is timestamp && incoming().updatedAt <= request.time && (
+                         // Action 1: Original author edits phrase metadata
+                         (
+                           existing().authorUid == request.auth.uid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'kokborokRoman', 'kokborokBengali', 'translationEn', 'translationBn',
+                             'translationHi', 'dialect', 'toneNote', 'culturalNote',
+                             'needsNativeReview', 'updatedAt'
+                           ])
+                         ) ||
+                         // Action 2: Community member flags a spelling/tone correction
+                         (
+                           incoming().needsNativeReview == true &&
+                           incoming().flagCount == existing().flagCount + 1 &&
+                           incoming().flaggedReason.size() >= 3 &&
+                           incoming().diff(existing()).affectedKeys().hasOnly([
+                             'needsNativeReview', 'flagCount', 'flaggedReason', 'updatedAt'
+                           ])
+                         )
+                       );
+
+      allow delete: if isSignedIn() && isValidId(contributionId) && existing().authorUid == request.auth.uid;
+    }
+  }
+}

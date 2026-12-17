@@ -1,0 +1,117 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Learner progress, hearts, streak, script/language preferences, unlocked lessons, and spaced-repetition review queue.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Authenticated Firebase Auth UID matching document ID." },
+        "displayName": { "type": "string", "description": "Learner display name." },
+        "xp": { "type": "integer", "description": "Total accumulated experience points." },
+        "hearts": { "type": "integer", "description": "Remaining hearts (0 to 5)." },
+        "streakDays": { "type": "integer", "description": "Daily learning streak count." },
+        "lastActiveDate": { "type": "string", "description": "ISO date string (YYYY-MM-DD) of last completed activity." },
+        "scriptMode": { "type": "string", "enum": ["ROMAN", "BENGALI"], "description": "Active Kokborok display script." },
+        "baseLanguage": { "type": "string", "enum": ["EN", "BN", "HI"], "description": "Learner base instruction language." },
+        "completedLessonIds": { "type": "array", "description": "Lesson IDs completed by the learner." },
+        "unlockedLessonIds": { "type": "array", "description": "Lesson IDs unlocked on the learning path." },
+        "wrongExerciseIds": { "type": "array", "description": "Exercise IDs queued for spaced-repetition review." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "xp",
+        "hearts",
+        "streakDays",
+        "lastActiveDate",
+        "scriptMode",
+        "baseLanguage",
+        "completedLessonIds",
+        "unlockedLessonIds",
+        "wrongExerciseIds",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CustomUnit": {
+      "title": "CustomUnit",
+      "description": "User-imported KokQuest JSON curriculum unit or customized song lesson.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string", "description": "Owner UID matching parent user document." },
+        "unitId": { "type": "string", "description": "Logical unit_id from KokQuest JSON schema." },
+        "unitTitle": { "type": "string", "description": "Display unit_title from KokQuest JSON schema." },
+        "lessonId": { "type": "string", "description": "Logical lesson_id from KokQuest JSON schema." },
+        "exercises": { "type": "array", "description": "List of KokQuest exercise map objects." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "userId",
+        "unitId",
+        "unitTitle",
+        "lessonId",
+        "exercises",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CommunityContribution": {
+      "title": "CommunityContribution",
+      "description": "Native speaker phrase submission and community tone/spelling correction record.",
+      "type": "object",
+      "properties": {
+        "authorUid": { "type": "string", "description": "Firebase Auth UID of the contributor." },
+        "authorName": { "type": "string", "description": "Public display name of the contributor (no PII)." },
+        "visibility": { "type": "string", "enum": ["PUBLIC"], "description": "Visibility scope required for community list queries." },
+        "kokborokRoman": { "type": "string", "description": "Phrase in Roman script." },
+        "kokborokBengali": { "type": "string", "description": "Phrase in Bengali script." },
+        "translationEn": { "type": "string", "description": "English translation." },
+        "translationBn": { "type": "string", "description": "Bengali translation." },
+        "translationHi": { "type": "string", "description": "Hindi translation." },
+        "dialect": { "type": "string", "enum": ["Standard", "Debbarma", "Jamatia", "Reang/Bru", "Tripuri", "Noatia"], "description": "Kokborok dialect tag." },
+        "toneNote": { "type": "string", "description": "Tone or pronunciation note." },
+        "culturalNote": { "type": "string", "description": "Cultural usage note." },
+        "needsNativeReview": { "type": "boolean", "description": "Whether spelling or tone requires native review." },
+        "flagCount": { "type": "integer", "description": "Count of spelling/tone correction flags." },
+        "flaggedReason": { "type": "string", "description": "Latest community spelling or tone flag note." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." },
+        "updatedAt": { "type": "string", "format": "date-time", "description": "Server timestamp set via FieldValue.serverTimestamp()." }
+      },
+      "required": [
+        "authorUid",
+        "authorName",
+        "visibility",
+        "kokborokRoman",
+        "kokborokBengali",
+        "translationEn",
+        "translationBn",
+        "translationHi",
+        "dialect",
+        "toneNote",
+        "culturalNote",
+        "needsNativeReview",
+        "flagCount",
+        "flaggedReason",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private per-user KokQuest learning progress and preferences."
+    },
+    "/users/{userId}/customUnits/{unitId}": {
+      "schema": { "$ref": "#/entities/CustomUnit" },
+      "description": "Per-user bulk-imported JSON units and custom lyric tracks."
+    },
+    "/contributions/{contributionId}": {
+      "schema": { "$ref": "#/entities/CommunityContribution" },
+      "description": "Shared community Kokborok phrase contributions and tone/spelling flags."
+    }
+  }
+}

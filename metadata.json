@@ -1,0 +1,6 @@
+{
+  "name": "KokQuest",
+  "description": "Duolingo-style interactive Android app for learning Kokborok with Tripuri Risa styling, YouTube lyric-fill songs, spaced-repetition review, community Data Studio, and Gemini AI grammar tutoring.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
